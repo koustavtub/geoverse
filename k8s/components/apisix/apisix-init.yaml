@@ -1,0 +1,52 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: apisix-routes
+data:
+  routes.sh: |
+    #!/bin/sh
+    ADMIN="http://apisix:9091/apisix/admin"
+    KEY="edd1c9f034335f136f87ad84b625c8f1"
+    # Placeholder: In K8s, we usually use the Service name for the upstream.
+    UPSTREAM="http://upload-service:8080"
+    
+    sleep 5
+    
+    curl -sf -X PUT "$ADMIN/upstreams/1" \
+      -H "X-API-KEY: $KEY" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "id": "1",
+        "type": "roundrobin",
+        "nodes": {"upload-service:8080": 1},
+        "scheme": "http",
+        "pass_host": "pass"
+      }'
+    
+    curl -sf -X PUT "$ADMIN/routes/1" \
+      -H "X-API-KEY: $KEY" \
+      -H "Content-Type: application/json" \
+      -d '{"id": "1", "uri": "/health", "methods": ["GET"], "upstream_id": "1"}'
+      
+    echo "APISIX routes configured."
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: apisix-init
+spec:
+  template:
+    spec:
+      containers:
+        - name: apisix-init
+          image: curlimages/curl:8.7.1
+          command: ["sh", "/routes/routes.sh"]
+          volumeMounts:
+            - name: apisix-routes
+              mountPath: /routes
+      volumes:
+        - name: apisix-routes
+          configMap:
+            name: apisix-routes
+            defaultMode: 0755
+      restartPolicy: OnFailure

@@ -1,0 +1,70 @@
+[package]
+name    = "upload-service"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "upload-service"
+path = "src/main.rs"
+
+[dependencies]
+# async runtime
+tokio        = { version = "1", features = ["full"] }
+
+# web framework
+axum         = { version = "0.7", features = ["multipart"] }
+tower        = { version = "0.4" }
+tower-http   = { version = "0.5", features = ["trace", "request-id", "util"] }
+
+# serialization
+serde        = { version = "1", features = ["derive"] }
+serde_json   = { version = "1" }
+
+# database
+sqlx         = { version = "0.7", features = ["runtime-tokio-rustls", "postgres", "uuid", "chrono", "json"] }
+
+# Kafka
+rdkafka      = { version = "0.36", features = ["cmake-build"] }
+
+# cloud SDKs
+aws-sdk-s3          = { version = "1" }
+aws-config          = { version = "1" }
+aws-credential-types = { version = "1" }
+azure_storage       = { version = "0.20" }
+azure_storage_blobs = { version = "0.20" }
+google-cloud-storage = { version = "0.20" }
+
+# HTTP client
+reqwest      = { version = "0.12", features = ["json", "stream", "rustls-tls"], default-features = false }
+
+# auth / crypto
+jsonwebtoken = { version = "9" }
+sha2         = { version = "0.10" }
+hex          = { version = "0.4" }
+aes-gcm      = { version = "0.10" }
+base64       = { version = "0.22" }
+
+# error handling
+anyhow       = { version = "1" }
+thiserror    = { version = "1" }
+
+# tracing / otel
+tracing                 = { version = "0.1" }
+tracing-subscriber      = { version = "0.3", features = ["env-filter", "json"] }
+tracing-opentelemetry   = { version = "0.24" }
+opentelemetry           = { version = "0.23" }
+opentelemetry-otlp      = { version = "0.16", features = ["tonic", "grpc-tonic"] }
+opentelemetry_sdk       = { version = "0.23", features = ["rt-tokio"] }
+opentelemetry-semantic-conventions = { version = "0.15" }
+
+# utilities
+block-buffer = "=0.10.4"
+uuid         = { version = "1", features = ["v4", "serde"] }
+chrono       = { version = "0.4", features = ["serde"] }
+config       = { version = "0.14" }
+futures      = { version = "0.3" }
+async-trait  = { version = "0.1" }
+dashmap      = { version = "5" }
+tokio-retry  = { version = "0.3" }
+bytes        = { version = "1" }
+dotenvy      = { version = "0.15" }

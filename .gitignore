@@ -1,0 +1,69 @@
+# ── OS / System ──────────────────────────────────────────────────────────────
+.DS_Store
+.AppleDouble
+.LSOverride
+Icon?
+._*
+.Spotlight-V100
+.Trashes
+thumbs.db
+desktop.ini
+
+# ── IDEs ───────────────────────────────────────────────────────────────────
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+!.vscode/launch.json
+.idea/
+*.swp
+*.swo
+.zed/
+
+# ── Rust / Cargo ───────────────────────────────────────────────────────────
+**/target/
+**/*.rs.bk
+Cargo.lock
+# Exclude Cargo.lock if this is an executable, but keep it if it's a library.
+# Since this is a service, we usually keep Cargo.lock. 
+# However, if the user wants a "clean" repo, sometimes they ignore it.
+# I will keep it for now as it's standard for apps.
+
+# ── Node.js / Frontend ─────────────────────────────────────────────────────
+node_modules/
+.next/
+out/
+build/
+dist/
+.vercel
+.turbo
+*.tsbuildinfo
+.eslintcache
+.stylelintcache
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# ── Infrastructure / Secrets ───────────────────────────────────────────────
+.env
+.env.*
+!.env.example
+*.env
+# Specifically ignoring the kafka env we created if it contains cluster IDs
+infra/kafka/kafka.env
+
+# ── Docker ─────────────────────────────────────────────────────────────────
+.docker
+**/data/
+**/*_data/
+
+# ── Testing / Coverage ─────────────────────────────────────────────────────
+coverage/
+*.lcov
+.nyc_output
+
+# ── Misc ───────────────────────────────────────────────────────────────────
+tmp/
+logs/
+*.log
+.pnpm-store/

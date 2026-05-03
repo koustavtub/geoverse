@@ -1,0 +1,198 @@
+services:
+
+  # ── PostgreSQL ──────────────────────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: upload_service
+      POSTGRES_USER: upload
+      POSTGRES_PASSWORD: upload_secret
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U upload -d upload_service"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # ── Kafka (KRaft mode — no ZooKeeper) ───────────────────────────────────────
+  kafka:
+    image: apache/kafka:3.7.0
+    restart: unless-stopped
+    env_file:
+      - ./kafka/kafka.env
+    ports:
+      - "9092:9092"
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+
+  kafka-init:
+    image: apache/kafka:3.7.0
+    depends_on:
+      kafka:
+        condition: service_healthy
+    volumes:
+      - ./kafka/setup.sh:/setup.sh:ro
+    entrypoint: ["/bin/sh", "/setup.sh"]
+    restart: on-failure
+
+  # ── APISIX + etcd ────────────────────────────────────────────────────────────
+  etcd:
+    image: gcr.io/etcd-development/etcd:v3.5.11
+    restart: unless-stopped
+    environment:
+      ALLOW_NONE_AUTHENTICATION: "yes"
+      ETCD_ADVERTISE_CLIENT_URLS: http://etcd:2379
+      ETCD_LISTEN_CLIENT_URLS: http://0.0.0.0:2379
+      ETCD_LISTEN_PEER_URLS: http://0.0.0.0:2380
+      ETCD_INITIAL_ADVERTISE_PEER_URLS: http://etcd:2380
+      ETCD_INITIAL_CLUSTER: default=http://etcd:2380
+    volumes:
+      - etcd_data:/etcd-data
+    healthcheck:
+      test: ["CMD", "etcdctl", "endpoint", "health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  apisix:
+    image: apache/apisix:3.9.0-debian
+    restart: unless-stopped
+    environment:
+      - APISIX_STANDALONE=false
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      etcd:
+        condition: service_healthy
+    ports:
+      - "9081:9080"   # HTTP gateway
+      - "9443:9443"   # HTTPS gateway
+      - "9091:9091"   # Admin API
+    volumes:
+      - ./apisix/config.yaml:/usr/local/apisix/conf/config.yaml
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:9080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  apisix-init:
+    image: curlimages/curl:8.7.1
+    depends_on:
+      apisix:
+        condition: service_started
+    volumes:
+      - ./apisix/routes.sh:/routes.sh:ro
+    entrypoint: ["sh", "/routes.sh"]
+    restart: on-failure
+
+  # ── Upload Service (Rust) ─────────────────────────────────────────────────────
+#  upload-service:
+#    build:
+#      context: ../multicloud-upload/backend
+#      dockerfile: Dockerfile
+#    restart: unless-stopped
+#    depends_on:
+#      postgres:
+#        condition: service_healthy
+#      kafka:
+#        condition: service_healthy
+#    environment:
+#      DATABASE_URL: postgres://upload:upload_secret@postgres:5432/upload_service
+#      KAFKA_BROKERS: kafka:9092
+#      KAFKA_TOPIC: upload-jobs
+#      KAFKA_GROUP_ID: upload-workers
+#      KAFKA_DLQ_TOPIC: upload-dlq
+#      JWT_SECRET: change-me-in-production-please
+#      CREDENTIALS_ENCRYPTION_KEY: 0000000000000000000000000000000000000000000000000000000000000000
+#      OTLP_ENDPOINT: http://otel-collector:4317
+#      PORT: 8080
+#    ports:
+#      - "8080:8080"
+#    healthcheck:
+#      test: ["CMD", "curl", "-sf", "http://localhost:8080/health"]
+#      interval: 10s
+#      timeout: 5s
+#      retries: 10
+
+  # ── OpenTelemetry Collector ───────────────────────────────────────────────────
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.99.0
+    restart: unless-stopped
+    command: ["--config=/etc/otel/config.yaml"]
+    volumes:
+      - ./otel/otel-collector-config.yaml:/etc/otel/config.yaml:ro
+    ports:
+      - "4317:4317"   # OTLP gRPC
+      - "4318:4318"   # OTLP HTTP
+      - "8889:8889"   # Prometheus metrics scrape
+
+  # ── Tempo (traces) ────────────────────────────────────────────────────────────
+  tempo:
+    image: grafana/tempo:2.4.1
+    restart: unless-stopped
+    command: ["-config.file=/etc/tempo/config.yaml"]
+    volumes:
+      - ./otel/tempo-config.yaml:/etc/tempo/config.yaml:ro
+      - tempo_data:/tmp/tempo
+    ports:
+      - "3200:3200"
+
+  # ── Prometheus ────────────────────────────────────────────────────────────────
+  prometheus:
+    image: prom/prometheus:v2.51.2
+    restart: unless-stopped
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+    volumes:
+      - ./otel/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    ports:
+      - "9090:9090"
+
+  # ── Loki ─────────────────────────────────────────────────────────────────────
+  loki:
+    image: grafana/loki:2.9.8
+    restart: unless-stopped
+    command: -config.file=/etc/loki/local-config.yaml
+    ports:
+      - "3100:3100"
+    volumes:
+      - loki_data:/loki
+
+  # ── Grafana ───────────────────────────────────────────────────────────────────
+  grafana:
+    image: grafana/grafana:10.4.2
+    restart: unless-stopped
+    depends_on:
+      - prometheus
+      - loki
+      - tempo
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+    volumes:
+      - ./otel/grafana-datasources.yaml:/etc/grafana/provisioning/datasources/datasources.yaml:ro
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "3001:3000"
+
+volumes:
+  postgres_data:
+  kafka_data:
+  etcd_data:
+  tempo_data:
+  prometheus_data:
+  loki_data:
+  grafana_data:
